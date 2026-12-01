@@ -795,11 +795,6 @@ function renderForecastNews(region, cadence, fallbackPeriod) {
         <article class="news-item">
           <div class="news-item-top">
             <span>${item.tag || "Driver"}</span>
-            ${
-              item.url
-                ? `<a href="${item.url}" target="_blank" rel="noreferrer">${item.source || "Source"}</a>`
-                : `<small>${item.source || "Source"}</small>`
-            }
           </div>
           <h3>${item.headline}</h3>
           <p>${shortNewsSummary(item.summary)}</p>
