@@ -849,14 +849,26 @@ function renderWeeklyExplorer(region) {
   const firstW = rows[0].label;
   const lastW = rows.at(-1).label;
   const targetP = rows.at(-1).period;
+  const weeklyPoints = rows.map((row) => ({ label: row.label, value: row.forecast }));
+  let rangeText = firstW === lastW ? `${firstW} (target ${targetP})` : `${firstW} to ${lastW} (target ${targetP})`;
+  if (weeklyPoints.length === 1) {
+    const prior = [...(region.series || [])]
+      .reverse()
+      .find((p) => p.period !== targetP && (Number.isFinite(p.actual) || Number.isFinite(p.forecast)));
+    if (prior) {
+      const anchorVal = Number.isFinite(prior.actual) ? prior.actual : prior.forecast;
+      weeklyPoints.unshift({ label: `${prior.period} anchor`, value: anchorVal });
+      rangeText = `${prior.period} anchor to ${lastW} (target ${targetP})`;
+    }
+  }
   els.weeklyTitle.textContent = `${region.label} weekly consumer sentiment nowcast`;
-  els.weeklyContext.textContent = `${region.label}, ${firstW} to ${lastW} (target ${targetP}). Intra-month weekly nowcast slots.`;
+  els.weeklyContext.textContent = `${region.label}, ${rangeText}. Intra-month weekly nowcast slots.`;
   renderForecastNews(region, "weekly", lastW);
   els.weeklyNote.textContent =
     rows.at(-1)?.interpretation ||
     `${region.label} weekly nowcast trajectory through ${lastW}.`;
   explorerChartState = {
-    points: rows.map((row) => ({ label: row.label, value: row.forecast })),
+    points: weeklyPoints,
     emptyMessage: ""
   };
   drawExplorerChart();
@@ -1165,7 +1177,7 @@ function drawExplorerChart() {
 
   const rows = explorerChartState.points.filter((row) => Number.isFinite(row.value));
   explorerHitTargets = [];
-  if (rows.length < 2) {
+  if (rows.length < 1) {
     clearExplorerTooltip(false);
     ctx.fillStyle = "#5f5f5f";
     ctx.font = "13px Consolas, monospace";
@@ -1181,7 +1193,8 @@ function drawExplorerChart() {
   const pad = { top: 22, right: 30, bottom: 42, left: 48 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
-  const xFor = (index) => pad.left + (index / (rows.length - 1)) * plotW;
+  const xFor = (index) =>
+    rows.length === 1 ? pad.left + plotW / 2 : pad.left + (index / (rows.length - 1)) * plotW;
   const yFor = (value) => pad.top + ((max - value) / (max - min)) * plotH;
 
   ctx.font = "12px Consolas, monospace";
