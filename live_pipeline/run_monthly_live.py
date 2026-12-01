@@ -536,7 +536,8 @@ async def run_us_month(ym: int, prev_ics: float, env_prev: dict, env_now: dict,
         for line in cache_p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 obj = json.loads(line)
-                done[obj["pid"]] = obj
+                if not obj.get("err"):
+                    done[obj["pid"]] = obj
 
     todo = [row for _, row in pool.iterrows() if row["pid"] not in done]
     print(f"[US {ym}{cache_suffix}] cached={len(done)}/{len(pool)}, todo={len(todo)}", flush=True)
@@ -586,11 +587,7 @@ async def run_us_month(ym: int, prev_ics: float, env_prev: dict, env_now: dict,
                         return rec
                     except Exception as e:
                         if att == 3:
-                            rec = {"month": ym, "pid": pid, "parsed": {q: {"dir": 0, "size": 0} for q in US_Q}, "err": str(e)}
-                            async with lock:
-                                with cache_p.open("a", encoding="utf-8") as fp:
-                                    fp.write(json.dumps(rec) + "\n")
-                            return rec
+                            return {"month": ym, "pid": pid, "parsed": {q: {"dir": 0, "size": 0} for q in US_Q}, "err": str(e)}
                         await asyncio.sleep(1.0 * (att + 1))
 
         limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
@@ -598,6 +595,11 @@ async def run_us_month(ym: int, prev_ics: float, env_prev: dict, env_now: dict,
             res = await asyncio.gather(*(one(cli, row) for row in todo))
             for rec in res:
                 done[rec["pid"]] = rec
+        fails = [rec for rec in res if rec.get("err")]
+        if len(fails) > max(5, int(0.15 * len(todo))):
+            raise RuntimeError(
+                f"US {ym}{cache_suffix}: {len(fails)}/{len(todo)} LLM calls failed; aborting to avoid poisoned live output. Sample error: {fails[0]['err']}"
+            )
 
     # Frozen v4 U.S. household-inertia scoring (Methods 4.5-4.6, zero aggregate lambda)
     cells = [f"{int(r['POLAFF'])}_{int(r['YTL3'])}" for _, r in pool.iterrows()]
@@ -636,7 +638,8 @@ async def run_regional_month(region: str, ym: int, prev_cci: float, env_prev: di
         for line in cache_p.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 obj = json.loads(line)
-                done[obj["pid"]] = obj
+                if not obj.get("err"):
+                    done[obj["pid"]] = obj
 
     todo = [p for p in personas if p["pid"] not in done]
     print(f"[{region} {ym}{cache_suffix}] cached={len(done)}/{len(personas)}, todo={len(todo)}", flush=True)
@@ -714,11 +717,7 @@ async def run_regional_month(region: str, ym: int, prev_cci: float, env_prev: di
                         return rec
                     except Exception as e:
                         if att == 3:
-                            rec = {"month": ym, "pid": p["pid"], "parsed": {q: {"dir": 0, "size": 0} for q in q_keys}, "err": str(e)}
-                            async with lock:
-                                with cache_p.open("a", encoding="utf-8") as fp:
-                                    fp.write(json.dumps(rec) + "\n")
-                            return rec
+                            return {"month": ym, "pid": p["pid"], "parsed": {q: {"dir": 0, "size": 0} for q in q_keys}, "err": str(e)}
                         await asyncio.sleep(1.0 * (att + 1))
 
         limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
@@ -726,6 +725,11 @@ async def run_regional_month(region: str, ym: int, prev_cci: float, env_prev: di
             res = await asyncio.gather(*(one(cli, p) for p in todo))
             for rec in res:
                 done[rec["pid"]] = rec
+        fails = [rec for rec in res if rec.get("err")]
+        if len(fails) > max(5, int(0.15 * len(todo))):
+            raise RuntimeError(
+                f"{region} {ym}{cache_suffix}: {len(fails)}/{len(todo)} LLM calls failed; aborting to avoid poisoned live output. Sample error: {fails[0]['err']}"
+            )
 
     # Frozen v4 EU27 / Japan household-inertia scoring
     l_sum, s_sum, d_all, n_votes = 0.0, 0.0, [], 0

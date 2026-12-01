@@ -9,6 +9,13 @@ if str(ROOT / 'consumersim') not in sys.path:
 import engine  # noqa: E402
 
 
+def _token_param(model: str) -> str:
+    m = (model or '').lower()
+    if m.startswith(('gpt-5', 'gpt-6', 'o1', 'o3', 'o4')):
+        return 'max_completion_tokens'
+    return 'max_tokens'
+
+
 def make_payload(model, messages, max_tokens=240, temperature=None, seed=None):
     """Build chat-completions payload matching consumersim/engine.py."""
     payload = {
@@ -16,7 +23,7 @@ def make_payload(model, messages, max_tokens=240, temperature=None, seed=None):
         'messages': messages,
         'temperature': 1 if temperature is None else temperature,
         'top_p': 1,
-        'max_tokens': max_tokens,
+        _token_param(model): max_tokens,
     }
     if model not in engine.NO_REASONING_PARAM:
         payload['reasoning_effort'] = 'none'

@@ -94,8 +94,9 @@ async def run_requests(requests, out_path, cap_usd, concurrency=96, max_attempts
                         raise BudgetExceeded(f'cap {cap_usd} reached')
                     result['attempts'] = att
                     model = r.get('model') or MODEL
+                    tok_key = 'max_completion_tokens' if model.lower().startswith(('gpt-5', 'gpt-6', 'o1', 'o3', 'o4')) else 'max_tokens'
                     payload = {'model': model, 'messages': r['messages'], 'temperature': 1, 'top_p': 1,
-                               'max_tokens': r.get('max_tokens') or 200}
+                               tok_key: r.get('max_tokens') or 200}
                     if model not in NO_REASONING_PARAM:
                         payload['reasoning_effort'] = r.get('reasoning') or 'none'
                     payload.update(EXTRA.get(model, {}))
